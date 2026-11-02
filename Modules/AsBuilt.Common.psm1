@@ -1,6 +1,7 @@
 Set-StrictMode -Version Latest
 
 # ChangeLog:
+# 2026.11.02.1 - Added the shared Read-AsBuiltCredential terminal prompt with a highlighted CREDENTIALS REQUIRED banner, masked SecureString password input, and blank-username retry to avoid hidden Windows credential dialogs.
 # 2026.10.15.3 - Removed the unused system-proxy and collection-only options from shared settings.
 # 2026.10.15.2 - Updated the common-module version identifier and aligned its variable name with the platform modules.
 # 2026.10.15.1 - Changed the shared settings default to enable TLS certificate validation.
@@ -8,7 +9,7 @@ Set-StrictMode -Version Latest
 # 2026.08.31.1 - Added validation and actionable failures for missing, incompatible, or blocked OpenXML SDK assemblies.
 # 2026.08.29.1 - Set word/settings.xml UpdateFieldsOnOpen to false in Convert-AsBuiltMarkdownToDocx (via reflection, for Windows PowerShell 5.1 compatibility) so DOCPROPERTY/TOC fields no longer silently recalculate on open.
 # 2026.08.27.1 - Added vertical cell-merge (w:vMerge) support to the markdown-to-docx table renderer, driven by an invisible-marker convention (Get-AsBuiltTableMergeMarker), for the StorageGRID MAV Configuration table.
-$ScriptVersion = "2026.10.15.3"
+$ScriptVersion = "2026.11.02.1"
 
 # Invisible-separator marker (U+2063): placed in a table cell to signal that the docx renderer
 # should vertically merge that cell with the one above it, instead of repeating the same value.
@@ -18,6 +19,28 @@ function Get-AsBuiltTableMergeMarker {
     [CmdletBinding()]
     param()
     return $script:AsBuiltTableMergeMarker
+}
+
+function Read-AsBuiltCredential {
+    [CmdletBinding()]
+    [OutputType([System.Management.Automation.PSCredential])]
+    param([Parameter(Mandatory = $true)][string]$Message)
+
+    Write-Host ''
+    Write-Host '======================================================================' -ForegroundColor DarkCyan
+    Write-Host ' CREDENTIALS REQUIRED' -ForegroundColor Yellow
+    Write-Host '======================================================================' -ForegroundColor DarkCyan
+    Write-Host $Message -ForegroundColor Yellow
+    Write-Host ''
+    do {
+        $userName = Read-Host 'Username'
+        if ([string]::IsNullOrWhiteSpace($userName)) {
+            Write-Warning 'Username cannot be empty.'
+        }
+    } while ([string]::IsNullOrWhiteSpace($userName))
+
+    $password = Read-Host 'Password' -AsSecureString
+    return [System.Management.Automation.PSCredential]::new($userName, $password)
 }
 
 function Initialize-AsBuiltPath {
@@ -616,6 +639,7 @@ function Convert-AsBuiltMarkdownToDocx {
 }
 
 Export-ModuleMember -Function @(
+    'Read-AsBuiltCredential',
     'Initialize-AsBuiltPath',
     'Resolve-AsBuiltPath',
     'Resolve-AsBuiltExistingFile',

@@ -293,7 +293,7 @@ function Resolve-StorageGridSantricityCredentials {
             & $CredentialPromptCommand 'all appliances'
         }
         else {
-            Get-Credential -Message 'Enter shared SANtricity credentials for all detected appliances'
+            Read-AsBuiltCredential -Message 'Enter shared SANtricity credentials for all detected appliances'
         }
         return [pscustomobject]@{
             SharedCredential = $credential
@@ -316,7 +316,7 @@ function Resolve-StorageGridSantricityCredentials {
             & $CredentialPromptCommand ([string]$candidate.NodeName)
         }
         else {
-            Get-Credential -Message ("Enter SANtricity credentials for {0}" -f $candidate.NodeName)
+            Read-AsBuiltCredential -Message ("Enter SANtricity credentials for {0}" -f $candidate.NodeName)
         }
         if ($null -ne $credential) {
             $perApplianceMap[[string]$candidate.NodeName] = $credential
@@ -397,6 +397,7 @@ $santricityApplianceCandidates = @()
 $santricityCollectionResults = @()
 Import-Module (Join-Path -Path $WorkspaceRoot -ChildPath 'Modules\AsBuilt.Common.psm1') -Force
 # ChangeLog:
+# 2026.11.02.1 - Replaced Windows credential dialogs with the highlighted shared terminal prompt for Management API, shared SANtricity, and per-appliance SANtricity credentials; retain masked password input.
 # 2026.10.15.8 - Initialize internal title-page fields after removing the structured-field parameter.
 # 2026.10.15.7 - Removed JSON replay, collection-only, and capacity-diagnostics options; keep JSON only as an intermediate.
 # 2026.10.15.6 - Removed the system-proxy input; preserve direct connection as the fixed proxy behavior.
@@ -412,7 +413,7 @@ Import-Module (Join-Path -Path $WorkspaceRoot -ChildPath 'Modules\AsBuilt.Common
 # 2026.08.27.2 - Added Multi-Admin Verification (MAV) support: collects /grid/mav-configuration, /grid/mav-requests, and /grid/mav-requests-history and reports them in a new Multi-Admin Verification subsection at the end of Configuration - Access Control, with pending/history requests mapped back to ILM policy names and requester full names, and a version-gated note for grids older than StorageGRID 12.1.
 # 2026.08.27.1 - Moved detailed node-attribute and private API diagnostics to verbose output, made the response type diagnostic null-safe, and report completion of the StorageGRID DOCX before prompting for, or collecting, SANtricity appliance reports.
 # 2026.08.26.1 - Replaced Pandoc-based DOCX generation with a direct DocumentFormat.OpenXml SDK pipeline (Lib\OpenXml); no external DOCX conversion binary is required. Fixed title-page section header/footer/titlePg preservation and single-column table parsing, added selective hyperlink support for markdown [text](url) content, and removed all Pandoc-related code and dependencies.
-$ScriptVersion = "2026.10.15.8"
+$ScriptVersion = "2026.11.02.1"
 $EnableDocxToc = $true
 $DocxTocDepth = 3
 $EnableDocxNumberSections = $false
@@ -5597,7 +5598,7 @@ if ([string]::IsNullOrWhiteSpace($Target)) {
     }
 
 if ($null -eq $Credential) {
-    $Credential = Get-Credential -Message "Enter StorageGRID Management API credentials"
+    $Credential = Read-AsBuiltCredential -Message "Enter StorageGRID Management API credentials"
 }
 
 if ($PromptForTitlePageFields) {

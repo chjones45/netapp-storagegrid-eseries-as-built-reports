@@ -46,6 +46,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 Import-Module (Join-Path -Path $WorkspaceRoot -ChildPath 'Modules\AsBuilt.Common.psm1') -Force
 # ChangeLog:
+# 2026.11.02.1 - Use the highlighted shared terminal credential prompt; initialize TitlePageFields before use under strict mode; add certificate-error detection and -ValidateCerts:$false guidance matching StorageGRID while preserving technical details.
 # 2026.10.15.7 - Removed the system-proxy input; preserve direct connection as the fixed proxy behavior.
 # 2026.10.15.6 - Removed JSON replay, collection-only, and user-supplied SSID inputs; always collect and render a live report.
 # 2026.10.15.5 - Removed structured title-page field inputs; retain named fields and prompting.
@@ -56,7 +57,7 @@ Import-Module (Join-Path -Path $WorkspaceRoot -ChildPath 'Modules\AsBuilt.Common
 # 2026.08.31.1 - Added actionable validation for JSON input and title-page JSON, and report-write failures now name the affected output path; collect_asbuilt.ps1 reports uncaught collection errors at the command boundary.
 # 2026.08.29.1 - Removed the stale w:dirty flag and added cached placeholder text on the TOC field so Word no longer prompts to update fields on open; relies on AsBuilt.Common.psm1 2026.08.29.1 for the accompanying UpdateFieldsOnOpen=false setting.
 # 2026.08.26.1 - Replaced Pandoc-based DOCX generation with a direct DocumentFormat.OpenXml SDK pipeline (Lib\OpenXml); no external DOCX conversion binary is required. Fixed title-page section header/footer/titlePg preservation and single-column table parsing, added selective hyperlink support for markdown [text](url) content, and removed all Pandoc-related code and dependencies.
-$ScriptVersion = "2026.10.15.7"
+$ScriptVersion = "2026.11.02.1"
 $EnableDocxToc = $true
 $DocxTocDepth = 3
 $EnableDocxNumberSections = $false
@@ -2437,12 +2438,17 @@ function Invoke-EseriesApi {
             $status = "N/A"
         }
 
+        $errorMessage = Get-ExceptionMessageChain -Exception $_.Exception
+        if ($errorMessage -match '(?i)(certificate|trust relationship|SSL/TLS secure channel)') {
+            $errorMessage += ' To bypass certificate verification for this collection, explicitly pass -ValidateCerts:$false. This disables TLS certificate validation and is not recommended outside a trusted network.'
+        }
+
         return [pscustomobject]@{
             Endpoint = $Endpoint
             Failed   = $true
             Status   = $status
             Data     = @{}
-            Message  = "Type=$exceptionType; " + (Get-ExceptionMessageChain -Exception $_.Exception)
+            Message  = "Type=$exceptionType; " + $errorMessage
         }
     }
 }
@@ -2453,7 +2459,7 @@ if ([string]::IsNullOrWhiteSpace($Target)) {
 }
 
 if ($null -eq $Credential) {
-    $Credential = Get-Credential -Message "Enter E-Series API credentials"
+    $Credential = Read-AsBuiltCredential -Message "Enter E-Series API credentials"
 }
 
 if ($PromptForTitlePageFields) {
@@ -2468,9 +2474,7 @@ if ($PromptForTitlePageFields) {
     }
 }
 
-if ($null -eq $TitlePageFields) {
-    $TitlePageFields = @{}
-}
+$TitlePageFields = @{}
 
 if (-not [string]::IsNullOrWhiteSpace($CustomerName)) {
     $TitlePageFields["<<CUSTOMER_NAME>>"] = $CustomerName
