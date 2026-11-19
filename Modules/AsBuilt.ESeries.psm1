@@ -46,6 +46,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 Import-Module (Join-Path -Path $WorkspaceRoot -ChildPath 'Modules\AsBuilt.Common.psm1') -Force
 # ChangeLog:
+# 2026.11.20.1 - Pass the E-Series platform label to shared DOCX generation for the footer.
 # 2026.11.02.1 - Use the highlighted shared terminal credential prompt; initialize TitlePageFields before use under strict mode; add certificate-error detection and -ValidateCerts:$false guidance matching StorageGRID while preserving technical details.
 # 2026.10.15.7 - Removed the system-proxy input; preserve direct connection as the fixed proxy behavior.
 # 2026.10.15.6 - Removed JSON replay, collection-only, and user-supplied SSID inputs; always collect and render a live report.
@@ -2762,7 +2763,7 @@ Write-EseriesMarkdown -Export $asbuiltExport -ApiUrl $apiUrl -Ssid $Ssid -Iso860
 $docxReferenceTemplate = Resolve-ExistingFilePath -Path ".\docx\reference-template.docx"
 
 Write-Host "Converting markdown to DOCX ..."
-Convert-AsBuiltMarkdownToDocx -MarkdownPath $mdPath -DocxPath $docxPath -ReferenceDocumentPath $docxReferenceTemplate -TableStyleName $DocxTableStyleName -NumberSections ([bool]$EnableDocxNumberSections) | Out-Null
+Convert-AsBuiltMarkdownToDocx -MarkdownPath $mdPath -DocxPath $docxPath -ReferenceDocumentPath $docxReferenceTemplate -Platform 'E-Series' -TableStyleName $DocxTableStyleName -NumberSections ([bool]$EnableDocxNumberSections) | Out-Null
 
 $reportMetadata = Read-ReportMetadata -MetadataPath ".\docx\report-metadata-e-series.yml"
 

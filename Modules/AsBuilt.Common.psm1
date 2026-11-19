@@ -1,6 +1,7 @@
 Set-StrictMode -Version Latest
 
 # ChangeLog:
+# 2026.11.20.1 - Set the generated DOCX footer platform label from the selected report platform.
 # 2026.11.02.1 - Added the shared Read-AsBuiltCredential terminal prompt with a highlighted CREDENTIALS REQUIRED banner, masked SecureString password input, and blank-username retry to avoid hidden Windows credential dialogs.
 # 2026.10.15.3 - Removed the unused system-proxy and collection-only options from shared settings.
 # 2026.10.15.2 - Updated the common-module version identifier and aligned its variable name with the platform modules.
@@ -497,12 +498,46 @@ function Ensure-AsBuiltDocxSubtleEmphasisStyle {
     $styleDefinitionsPart.Styles.Save()
 }
 
+function Set-AsBuiltDocxPlatformFooter {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)]$MainDocumentPart,
+        [Parameter(Mandatory = $true)][ValidateSet('StorageGRID', 'E-Series')][string]$Platform
+    )
+
+    $footerPrefix = 'As-Built Documentation - NetApp'
+    $updatedFooterCount = 0
+    foreach ($footerPart in $MainDocumentPart.FooterParts) {
+        $footerTexts = New-Object System.Collections.Generic.List[object]
+        Get-AsBuiltOpenXmlDescendants -Element $footerPart.Footer -Type ([DocumentFormat.OpenXml.Wordprocessing.Text]) -ResultList $footerTexts
+
+        $updatedThisFooter = $false
+        foreach ($footerText in $footerTexts) {
+            $text = [string]$footerText.Text
+            if ($text -eq $footerPrefix -or $text -eq "$footerPrefix E-Series" -or $text -eq "$footerPrefix StorageGRID") {
+                $footerText.Text = "$footerPrefix $Platform"
+                $updatedFooterCount++
+                $updatedThisFooter = $true
+            }
+        }
+
+        if ($updatedThisFooter) {
+            $footerPart.Footer.Save()
+        }
+    }
+
+    if ($updatedFooterCount -eq 0) {
+        throw "Could not find the expected platform footer text ('$footerPrefix') in the reference template."
+    }
+}
+
 function Convert-AsBuiltMarkdownToDocx {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory = $true)][string]$MarkdownPath,
         [Parameter(Mandatory = $true)][string]$DocxPath,
         [Parameter(Mandatory = $true)][string]$ReferenceDocumentPath,
+        [Parameter(Mandatory = $true)][ValidateSet('StorageGRID', 'E-Series')][string]$Platform,
         [Parameter(Mandatory = $false)][string]$TableStyleName,
         [Parameter(Mandatory = $false)][bool]$NumberSections = $false
     )
@@ -527,6 +562,7 @@ function Convert-AsBuiltMarkdownToDocx {
     try {
         $mainPart = $wordDocument.MainDocumentPart
         $body = $mainPart.Document.Body
+        Set-AsBuiltDocxPlatformFooter -MainDocumentPart $mainPart -Platform $Platform
 
         # The reference template defines two sections: a title-page section (its sectPr is embedded
         # in a paragraph mid-body, carrying the first-page header/footer/titlePg) and a bare final

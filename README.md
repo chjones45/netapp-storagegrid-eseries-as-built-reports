@@ -145,6 +145,7 @@ With `-KeepIntermediateOutputs`, the directory also retains `santricity-collecti
 - `-OutputDir`: output directory.
 - `-ReportPrefix`: prefix generated filenames.
 - `-KeepIntermediateOutputs`: retain generated JSON, Markdown, and collection summaries after DOCX generation. They are removed after successful report generation by default.
+- The generated DOCX footer uses the selected platform: `As-Built Documentation - NetApp StorageGRID` with `-Platform StorageGRID`, or `As-Built Documentation - NetApp E-Series` with `-Platform ESeries`. No separate footer setting is required.
 
 ### StorageGRID
 

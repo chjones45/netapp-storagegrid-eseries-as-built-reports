@@ -397,6 +397,7 @@ $santricityApplianceCandidates = @()
 $santricityCollectionResults = @()
 Import-Module (Join-Path -Path $WorkspaceRoot -ChildPath 'Modules\AsBuilt.Common.psm1') -Force
 # ChangeLog:
+# 2026.11.20.1 - Pass the StorageGRID platform label to shared DOCX generation for the footer.
 # 2026.11.02.1 - Replaced Windows credential dialogs with the highlighted shared terminal prompt for Management API, shared SANtricity, and per-appliance SANtricity credentials; retain masked password input.
 # 2026.10.15.8 - Initialize internal title-page fields after removing the structured-field parameter.
 # 2026.10.15.7 - Removed JSON replay, collection-only, and capacity-diagnostics options; keep JSON only as an intermediate.
@@ -5969,7 +5970,7 @@ Write-StorageGridMarkdown -Export $asbuiltExport -ApiUrl $apiUrl -Iso8601 $iso86
 $docxReferenceTemplate = Resolve-ExistingFilePath -Path ".\docx\reference-template.docx"
 
 Write-Host "Converting markdown to DOCX ..."
-Convert-AsBuiltMarkdownToDocx -MarkdownPath $mdPath -DocxPath $docxPath -ReferenceDocumentPath $docxReferenceTemplate -TableStyleName $DocxTableStyleName -NumberSections ([bool]$EnableDocxNumberSections) | Out-Null
+Convert-AsBuiltMarkdownToDocx -MarkdownPath $mdPath -DocxPath $docxPath -ReferenceDocumentPath $docxReferenceTemplate -Platform 'StorageGRID' -TableStyleName $DocxTableStyleName -NumberSections ([bool]$EnableDocxNumberSections) | Out-Null
 
 $reportMetadata = Read-ReportMetadata -MetadataPath ".\docx\report-metadata-storagegrid.yml"
 
