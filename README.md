@@ -2,10 +2,15 @@
 
 `collect_asbuilt.ps1` is the supported entry point for both StorageGRID and E-Series/SANtricity as-built reports. It runs on Windows PowerShell 5.1+ and PowerShell 7.
 
+## ChangeLog
+
+- **2026.11.30.1** - Documented offline reporting from customer JSON, shared collector dependencies, collector-only ZIP distribution, appliance JSON reporting, and automated validation.
+
 ## Requirements
 
 - Network access to the selected StorageGRID or SANtricity Web Services endpoint.
 - A read-capable account for the selected platform.
+- The `Collector\Modules` folder alongside this script (shared collection helpers are used by the report workflow).
 - The `Lib\OpenXml` folder distributed alongside this script (DOCX generation uses the bundled DocumentFormat.OpenXml SDK directly; no Pandoc, no Microsoft Word, and no admin rights are required).
 - Run from the repository directory so relative paths resolve correctly.
 
@@ -58,6 +63,37 @@ The output as-built documents are created in the locations below.
 - E-Series: `.\asbuilt_output_eseries`
 
 By default, successful report generation removes intermediate JSON, Markdown, and collection-summary files, leaving the DOCX reports. Use `-KeepIntermediateOutputs` to retain these generated files alongside the DOCX reports.
+
+### Generate a Report from JSON
+
+Reports can also be generated offline from a schema version 1 collection JSON produced by this version of the project:
+
+```powershell
+.\collect_asbuilt.ps1 -Platform ESeries -JsonInputPath "C:\collections\array.json"
+.\collect_asbuilt.ps1 -Platform StorageGRID -JsonInputPath "C:\collections\grid.json"
+```
+
+No target or credentials are needed in JSON input mode. The input file is not modified or deleted. Supply optional customer, location, and project title fields when generating the report. SANtricity appliance JSON files must be rendered separately as E-Series reports.
+
+The JSON includes the platform, collection time, collector version, API URL, endpoint failures, and product facts; E-Series also includes the array SSID. It can contain sensitive customer configuration and should be reviewed and transferred securely. Exports produced by older versions do not contain the required metadata and cannot currently be used for offline reporting.
+
+The [collector-only package](./Collector/README.md) supports both platforms, including optional StorageGRID SANtricity appliance collection, without distributing report-generation code. `-KeepIntermediateOutputs` on the full report script still generates a report; it is not the customer-facing collector.
+
+### Build the Customer Package
+
+```powershell
+.\build_collector_package.ps1 -DestinationPath "$env:USERPROFILE\Downloads\AsBuilt-Collectors.zip"
+```
+
+Distribute this ZIP, not a copy of the repository. The builder includes only the two collector entry points, their three modules, and the customer README. It excludes templates, OpenXML libraries, report code, Git history, credential maps, and any locally collected output files. Existing ZIP destinations are not overwritten.
+
+Customers run `collect_eseries.ps1` or `collect_storagegrid.ps1` from the extracted package and return the JSON files via an approved secure transfer method. For StorageGRID appliance collection, they should also return the run-specific appliance subdirectory and its summary. Render the grid JSON using `-Platform StorageGRID`, and render each successful appliance JSON separately using `-Platform ESeries`. The summary JSON is not a report input.
+
+The offline workflow tests can be run with Pester:
+
+```powershell
+Invoke-Pester -Script .\Tests
+```
 
 Once generated, open the report(s) and refresh the table of contents (TOC) to complete it's generation. A placeholder TOC is generated that must be manually updated and does not automatically refresh. This decision was made as refreshing the TOC triggers a safety warning in Microsoft Word that may cause confusion when opening the report for the first time (this is a default Word action in these circumstances and not due to safety concerns with the reports).
 
@@ -144,6 +180,7 @@ With `-KeepIntermediateOutputs`, the directory also retains `santricity-collecti
 - TLS certificate validation is enabled by default. To bypass it for a collection using a known untrusted or self-signed certificate, explicitly pass `-ValidateCerts:$false`. This disables certificate verification and is not recommended outside a trusted network.
 - `-OutputDir`: output directory.
 - `-ReportPrefix`: prefix generated filenames.
+- `-JsonInputPath`: generate a report offline from a versioned collection JSON instead of connecting to a target.
 - `-KeepIntermediateOutputs`: retain generated JSON, Markdown, and collection summaries after DOCX generation. They are removed after successful report generation by default.
 - The generated DOCX footer uses the selected platform: `As-Built Documentation - NetApp StorageGRID` with `-Platform StorageGRID`, or `As-Built Documentation - NetApp E-Series` with `-Platform ESeries`. No separate footer setting is required.
 

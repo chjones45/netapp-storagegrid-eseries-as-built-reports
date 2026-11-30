@@ -1,4 +1,5 @@
 # ChangeLog:
+# 2026.11.30.1 - Added JsonInputPath forwarding for offline E-Series and StorageGRID reports from customer-collected JSON without API access.
 # 2026.11.02.1 - Updated collector release for highlighted terminal credential prompts, the E-Series title-page initialization fix, and certificate-error bypass guidance matching StorageGRID.
 # 2026.10.15.6 - Prompt with supported platform choices when Platform is omitted.
 # 2026.10.15.5 - Removed replay, collection-only, capacity diagnostics, system-proxy, and SSID parameters.
@@ -21,6 +22,7 @@ param(
     [System.Management.Automation.PSCredential]$SantricityCredential,
     [string]$SantricityAuthMapPath,
     [string]$ReportPrefix,
+    [string]$JsonInputPath,
     [switch]$KeepIntermediateOutputs,
     [Alias('TitleCustomerName')]
     [string]$CustomerName,
@@ -31,7 +33,7 @@ param(
     [switch]$PromptForTitlePageFields
 )
 
-$ScriptVersion = '2026.11.02.1'
+$ScriptVersion = '2026.11.30.1'
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 Write-Verbose "As-built entry point version: $ScriptVersion"
@@ -75,6 +77,7 @@ $commonParameterNames = @(
     'ValidateCerts',
     'OutputDir',
     'ReportPrefix',
+    'JsonInputPath',
     'KeepIntermediateOutputs',
     'NonInteractive',
     'CustomerName',

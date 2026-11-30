@@ -1,6 +1,8 @@
 Set-StrictMode -Version Latest
+Import-Module (Join-Path -Path (Split-Path -Parent $PSScriptRoot) -ChildPath 'Collector\Modules\AsBuilt.Collector.Common.psm1') -Force
 
 # ChangeLog:
+# 2026.11.30.1 - Added schema-versioned collection JSON validation for offline reports; reuse shared collector credential and filename helpers.
 # 2026.11.20.1 - Set the generated DOCX footer platform label from the selected report platform.
 # 2026.11.02.1 - Added the shared Read-AsBuiltCredential terminal prompt with a highlighted CREDENTIALS REQUIRED banner, masked SecureString password input, and blank-username retry to avoid hidden Windows credential dialogs.
 # 2026.10.15.3 - Removed the unused system-proxy and collection-only options from shared settings.
@@ -10,7 +12,7 @@ Set-StrictMode -Version Latest
 # 2026.08.31.1 - Added validation and actionable failures for missing, incompatible, or blocked OpenXML SDK assemblies.
 # 2026.08.29.1 - Set word/settings.xml UpdateFieldsOnOpen to false in Convert-AsBuiltMarkdownToDocx (via reflection, for Windows PowerShell 5.1 compatibility) so DOCPROPERTY/TOC fields no longer silently recalculate on open.
 # 2026.08.27.1 - Added vertical cell-merge (w:vMerge) support to the markdown-to-docx table renderer, driven by an invisible-marker convention (Get-AsBuiltTableMergeMarker), for the StorageGRID MAV Configuration table.
-$ScriptVersion = "2026.11.02.1"
+$ScriptVersion = "2026.11.30.1"
 
 # Invisible-separator marker (U+2063): placed in a table cell to signal that the docx renderer
 # should vertically merge that cell with the one above it, instead of repeating the same value.
@@ -20,28 +22,6 @@ function Get-AsBuiltTableMergeMarker {
     [CmdletBinding()]
     param()
     return $script:AsBuiltTableMergeMarker
-}
-
-function Read-AsBuiltCredential {
-    [CmdletBinding()]
-    [OutputType([System.Management.Automation.PSCredential])]
-    param([Parameter(Mandatory = $true)][string]$Message)
-
-    Write-Host ''
-    Write-Host '======================================================================' -ForegroundColor DarkCyan
-    Write-Host ' CREDENTIALS REQUIRED' -ForegroundColor Yellow
-    Write-Host '======================================================================' -ForegroundColor DarkCyan
-    Write-Host $Message -ForegroundColor Yellow
-    Write-Host ''
-    do {
-        $userName = Read-Host 'Username'
-        if ([string]::IsNullOrWhiteSpace($userName)) {
-            Write-Warning 'Username cannot be empty.'
-        }
-    } while ([string]::IsNullOrWhiteSpace($userName))
-
-    $password = Read-Host 'Password' -AsSecureString
-    return [System.Management.Automation.PSCredential]::new($userName, $password)
 }
 
 function Initialize-AsBuiltPath {
@@ -88,20 +68,6 @@ function Resolve-AsBuiltExistingFile {
     return (Resolve-Path -LiteralPath $candidate).ProviderPath
 }
 
-function ConvertTo-AsBuiltSafeName {
-    [CmdletBinding()]
-    param([Parameter(Mandatory = $true)][string]$Value)
-
-    $safe = $Value.ToLowerInvariant()
-    $safe = [regex]::Replace($safe, '[^a-z0-9-]+', '_').Trim('_')
-
-    if ([string]::IsNullOrWhiteSpace($safe)) {
-        return 'unknown'
-    }
-
-    return $safe
-}
-
 function Get-AsBuiltPropertyValue {
     [CmdletBinding()]
     param(
@@ -145,6 +111,62 @@ function ConvertTo-AsBuiltArray {
     }
 
     return ,@($Value)
+}
+
+function Read-AsBuiltCollection {
+    [CmdletBinding()]
+    param(
+        [Parameter(Mandatory = $true)][string]$Path,
+        [Parameter(Mandatory = $true)][ValidateSet('StorageGRID', 'ESeries')][string]$Platform
+    )
+
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        throw "Collection JSON file not found: $Path"
+    }
+    try {
+        $json = Get-Content -LiteralPath $Path -Raw -ErrorAction Stop
+        if ([string]::IsNullOrWhiteSpace($json)) { throw 'The file is empty.' }
+        $collection = ConvertFrom-Json -InputObject $json -ErrorAction Stop
+    }
+    catch {
+        throw "Failed to read collection JSON '$Path': $($_.Exception.Message)"
+    }
+
+    $metadata = Get-AsBuiltPropertyValue -Object $collection -PropertyName 'collection_metadata'
+    $factsName = if ($Platform -eq 'ESeries') { 'storage_array_facts' } else { 'storagegrid_facts' }
+    $facts = Get-AsBuiltPropertyValue -Object $collection -PropertyName $factsName
+    $schema = Get-AsBuiltPropertyValue -Object $metadata -PropertyName 'schema_version'
+    $exportPlatform = Get-AsBuiltPropertyValue -Object $metadata -PropertyName 'platform'
+    $collectorVersion = Get-AsBuiltPropertyValue -Object $metadata -PropertyName 'collector_version'
+    $collectedAt = Get-AsBuiltPropertyValue -Object $metadata -PropertyName 'collected_at_utc'
+    $apiUrl = Get-AsBuiltPropertyValue -Object $metadata -PropertyName 'api_url'
+    $failureProperty = if ($null -ne $metadata) { $metadata.PSObject.Properties['rest_query_failures'] } else { $null }
+    $failures = if ($null -ne $failureProperty) { ,$failureProperty.Value } else { $null }
+    if ($collectedAt -is [DateTime]) {
+        $collectedAt = $collectedAt.ToUniversalTime().ToString('o')
+        $metadata.collected_at_utc = $collectedAt
+    }
+    $parsedDate = [DateTimeOffset]::MinValue
+    if ($metadata -isnot [pscustomobject] -or $facts -isnot [pscustomobject] -or
+        $schema -ne 1 -or $exportPlatform -cne $Platform -or
+        [string]::IsNullOrWhiteSpace([string]$collectorVersion) -or
+        [string]::IsNullOrWhiteSpace([string]$apiUrl) -or
+        -not [DateTimeOffset]::TryParse([string]$collectedAt, [ref]$parsedDate) -or
+        $failures -isnot [array]) {
+        throw "Collection JSON '$Path' is missing required $Platform schema version 1 data or metadata."
+    }
+    foreach ($failure in $failures) {
+        if ($failure -isnot [pscustomobject] -or
+            $null -eq $failure.PSObject.Properties['endpoint'] -or
+            $null -eq $failure.PSObject.Properties['status'] -or
+            $null -eq $failure.PSObject.Properties['msg']) {
+            throw "Collection JSON '$Path' contains an invalid REST query failure."
+        }
+    }
+    if ($Platform -eq 'ESeries' -and [string]::IsNullOrWhiteSpace([string](Get-AsBuiltPropertyValue -Object $metadata -PropertyName 'ssid'))) {
+        throw "E-Series collection JSON '$Path' is missing its SSID."
+    }
+    return $collection
 }
 
 function New-AsBuiltSettings {
@@ -682,6 +704,7 @@ Export-ModuleMember -Function @(
     'ConvertTo-AsBuiltSafeName',
     'Get-AsBuiltPropertyValue',
     'ConvertTo-AsBuiltArray',
+    'Read-AsBuiltCollection',
     'New-AsBuiltSettings',
     'Initialize-AsBuiltOpenXmlAssemblies',
     'Convert-AsBuiltMarkdownToDocx',
