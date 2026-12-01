@@ -4,7 +4,7 @@
 
 ## ChangeLog
 
-- **2026.12.02.1** - Documented StorageGRID N/A handling for empty admin groups and permissions, and non-terminating terminal/report warnings for missing regions; fixed strict-mode rendering failures for numeric traffic-policy limits and empty JSON objects.
+- **2026.12.02.2** - Documented StorageGRID N/A handling for empty admin groups and permissions, and non-terminating terminal/report warnings for missing regions; fixed strict-mode rendering failures for numeric traffic-policy limits and empty JSON objects.
 - **2026.11.30.1** - Documented offline reporting from customer JSON, shared collector dependencies, collector-only ZIP distribution, appliance JSON reporting, and automated validation.
 
 ## Requirements

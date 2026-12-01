@@ -1,0 +1,3 @@
+# ChangeLog:
+# 2026.12.02.1 - Keep local regression tests out of Git tracking.
+/Tests/
