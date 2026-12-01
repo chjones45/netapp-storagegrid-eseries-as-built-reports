@@ -120,6 +120,7 @@ $santricityApplianceCandidates = @()
 $santricityCollectionResults = @()
 Import-Module (Join-Path -Path $WorkspaceRoot -ChildPath 'Modules\AsBuilt.Common.psm1') -Force
 # ChangeLog:
+# 2026.12.02.1 - Render empty admin permissions safely and warn when no regions are available without stopping report generation.
 # 2026.11.30.1 - Reuse extracted StorageGRID collection and SANtricity orchestration; render offline from validated JSON without API access or modifying the input; preserve empty display arrays under strict mode.
 # 2026.11.20.1 - Pass the StorageGRID platform label to shared DOCX generation for the footer.
 # 2026.11.02.1 - Replaced Windows credential dialogs with the highlighted shared terminal prompt for Management API, shared SANtricity, and per-appliance SANtricity credentials; retain masked password input.
@@ -2245,7 +2246,8 @@ function Write-StorageGridMarkdown {
         $managementPolicy = Get-PropertyValue -Object $policies -PropertyName "management"
         if ($null -ne $managementPolicy) {
             $enabledPerms = @()
-            foreach ($perm in @($managementPolicy.PSObject.Properties.Name)) {
+            foreach ($permissionProperty in $managementPolicy.PSObject.Properties) {
+                $perm = [string]$permissionProperty.Name
                 $permEnabled = Get-PropertyValue -Object $managementPolicy -PropertyName $perm
                 if ($permEnabled -eq $true) { $enabledPerms += [string]$perm }
             }
@@ -3680,6 +3682,12 @@ function Write-StorageGridMarkdown {
         if (-not [string]::IsNullOrWhiteSpace($regionText)) {
             $gridRegionRows += ,@($regionText)
         }
+    }
+    if ($gridRegionRows.Count -eq 0) {
+        $regionWarning = 'No StorageGRID regions were available in sg_grid_regions; at least one region is expected. Check /grid/regions and the collection REST query failures. The Regions table will show N/A.'
+        Write-Warning $regionWarning
+        $markdownLines.Add("Warning: $regionWarning")
+        $markdownLines.Add("")
     }
     Add-MarkdownTable -LineBuffer $markdownLines -Headers @("Region") -Rows $gridRegionRows
 

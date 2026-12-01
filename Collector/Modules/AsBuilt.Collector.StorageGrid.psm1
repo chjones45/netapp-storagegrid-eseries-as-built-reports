@@ -1,4 +1,5 @@
 # ChangeLog:
+# 2026.12.02.1 - Remove unsafe property-name enumeration to preserve numeric traffic-policy limits under strict mode; normalize empty JSON objects to empty arrays.
 # 2026.11.30.1 - Extracted grid configuration, metrics, attributes, and appliance discovery without report code; added target validation, complete endpoint failure metadata, and shared SANtricity credential/failover orchestration.
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSScriptRoot 'AsBuilt.Collector.Common.psm1')
@@ -507,9 +508,8 @@ function Convert-ToArrayPayload {
         return ,([object[]]@($Payload))
     }
 
-    $propNames = @($Payload.PSObject.Properties.Name)
-    if ($propNames.Count -gt 0) {
-        return ,([object[]]@($Payload))
+    if ($Payload -is [pscustomobject] -and @($Payload.PSObject.Properties).Count -eq 0) {
+        return ,@()
     }
 
     return ,([object[]]@($Payload))

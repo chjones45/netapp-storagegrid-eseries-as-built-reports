@@ -1,10 +1,11 @@
 # ChangeLog:
+# 2026.12.02.1 - Added empty admin-group and management-permission rendering, populated permission filtering, empty-region warnings and N/A tables, and live/offline empty-object regression coverage.
 # 2026.11.30.1 - Added offline JSON validation and report regression tests for both platforms, input preservation, live collector reuse, and SANtricity report callback compatibility.
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Import-Module (Join-Path $repoRoot 'Modules\AsBuilt.Common.psm1') -Force
 
 function New-TestCollection {
-    param([string]$Platform, [string]$Path, [object[]]$Failures = @())
+    param([string]$Platform, [string]$Path, [object[]]$Failures = @(), [hashtable]$StorageGridFacts = @{})
 
     $metadata = [ordered]@{
         schema_version = 1
@@ -25,6 +26,9 @@ function New-TestCollection {
         $collection = @{
             collection_metadata = $metadata
             storagegrid_facts = @{ sg_grid_license = @{ systemName = 'test-grid' } }
+        }
+        foreach ($key in $StorageGridFacts.Keys) {
+            $collection.storagegrid_facts[$key] = $StorageGridFacts[$key]
         }
     }
     $collection | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $Path -Encoding UTF8
@@ -66,6 +70,57 @@ Describe 'Offline as-built reports' {
         $markdown | Should Match 'test-grid'
         $markdown | Should Match 'test-collector'
         $markdown | Should Match '2026-01-02'
+    }
+
+    It 'renders StorageGRID admin groups with <Label>' -TestCases @(
+        @{ Label = 'no groups'; GroupsJson = '[]'; ExpectedRow = '| N/A | N/A | N/A | N/A |' },
+        @{ Label = 'an empty groups object'; GroupsJson = '{}'; ExpectedRow = '| N/A | N/A | N/A | N/A |' },
+        @{ Label = 'empty management permissions'; GroupsJson = '[{"displayName":"test-group","policies":{"management":{}}}]'; ExpectedRow = '| test-group | N/A | N/A | N/A |' },
+        @{ Label = 'mixed management permissions'; GroupsJson = '[{"displayName":"test-group","policies":{"management":{"enabledPermission":true,"disabledPermission":false}}}]'; ExpectedRow = '| test-group | N/A | N/A | enabledPermission |' }
+    ) {
+        param($Label, $GroupsJson, $ExpectedRow)
+        $inputPath = Join-Path $TestDrive 'groups.json'
+        $outputDir = Join-Path $TestDrive ("groups-" + $Label)
+        New-TestCollection -Platform StorageGRID -Path $inputPath -StorageGridFacts @{
+            sg_grid_groups = (ConvertFrom-Json -InputObject ('{"items":' + $GroupsJson + '}')).items
+            sg_grid_regions = @('us-east-1')
+        }
+        Import-Module (Join-Path $repoRoot 'Modules\AsBuilt.StorageGrid.psm1') -Force
+        $warnings = @()
+
+        Invoke-StorageGridAsBuilt -JsonInputPath $inputPath -OutputDir $outputDir -WorkspaceRoot $repoRoot -KeepIntermediateOutputs -WarningVariable warnings
+
+        $warnings.Count | Should Be 0
+        @(Get-ChildItem -LiteralPath $outputDir -Filter '*.docx').Count | Should Be 1
+        $markdown = Get-Content -LiteralPath (Get-ChildItem -LiteralPath $outputDir -Filter '*.md').FullName -Raw
+        $groupsSection = [regex]::Match($markdown, '(?s)## Admin Groups\r?\n(.*?)\r?\n## Admin Users').Groups[1].Value
+        $groupsSection | Should Match ([regex]::Escape($ExpectedRow))
+        $groupsSection | Should Not Match 'disabledPermission'
+        $markdown | Should Match '\| Region \|\r?\n\| --- \|\r?\n\| us-east-1 \|'
+    }
+
+    It 'warns and renders N/A for StorageGRID regions represented by <RegionsJson>' -TestCases @(
+        @{ Label = 'empty-object'; RegionsJson = '{}' },
+        @{ Label = 'empty-array'; RegionsJson = '[]' },
+        @{ Label = 'null'; RegionsJson = 'null' }
+    ) {
+        param($Label, $RegionsJson)
+        $inputPath = Join-Path $TestDrive 'regions.json'
+        $outputDir = Join-Path $TestDrive ("regions-" + $Label)
+        New-TestCollection -Platform StorageGRID -Path $inputPath -StorageGridFacts @{
+            sg_grid_regions = (ConvertFrom-Json -InputObject ('{"items":' + $RegionsJson + '}')).items
+        }
+        Import-Module (Join-Path $repoRoot 'Modules\AsBuilt.StorageGrid.psm1') -Force
+        $warnings = @()
+
+        Invoke-StorageGridAsBuilt -JsonInputPath $inputPath -OutputDir $outputDir -WorkspaceRoot $repoRoot -KeepIntermediateOutputs -WarningVariable warnings
+
+        $warnings.Count | Should Be 1
+        [string]$warnings[0] | Should Match 'No StorageGRID regions.*sg_grid_regions.*/grid/regions'
+        @(Get-ChildItem -LiteralPath $outputDir -Filter '*.docx').Count | Should Be 1
+        $markdown = Get-Content -LiteralPath (Get-ChildItem -LiteralPath $outputDir -Filter '*.md').FullName -Raw
+        $markdown | Should Match '\| Region \|\r?\n\| --- \|\r?\n\| N/A \|'
+        $markdown | Should Match 'Warning: No StorageGRID regions'
     }
 
     It 'rejects a collection for the wrong platform' {
@@ -145,6 +200,14 @@ Describe 'Offline as-built reports' {
             if ($Uri -match '/authorize$') { return [pscustomobject]@{ data = 'test-token' } }
             if ($Uri -match '/grid/license$') {
                 return [pscustomobject]@{ apiVersion = '4'; data = [pscustomobject]@{ systemName = 'test-grid' } }
+            }
+            if ($Uri -match '/grid/regions$') {
+                return [pscustomobject]@{ apiVersion = '4'; data = [pscustomobject]@{} }
+            }
+            if ($Uri -match '/grid/groups$') {
+                return [pscustomobject]@{ apiVersion = '4'; data = @(
+                    [pscustomobject]@{ displayName = 'test-group'; policies = [pscustomobject]@{ management = [pscustomobject]@{} } }
+                ) }
             }
             return [pscustomobject]@{ apiVersion = '4'; data = @() }
         }
